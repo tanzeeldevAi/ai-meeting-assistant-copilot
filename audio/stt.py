@@ -128,48 +128,84 @@ class LocalWhisper:
 
     def __init__(self, partial_model="tiny.en", final_model="base.en",
                  compute_type="int8", cpu_threads=3, language="en", log=print):
-        from faster_whisper import WhisperModel
-
         self.log = log
         self.language = None if language in (None, "", "auto") else language
         self._lock = threading.Lock()
+        self.terms = []
+        self.hotwords = ""
+        self._kwargs = dict(device="cpu", compute_type=compute_type,
+                            cpu_threads=cpu_threads, num_workers=1)
+        self._models = {}
+        self._failed = set()
+        self.final = final_model
+        self.partial = partial_model
+        self.preview = None
+        if "phonon-2.5" in (partial_model, final_model):
+            try:
+                from detta_preview import DettaPreview
+                self.preview = DettaPreview(self.log)
+            except Exception as exc:
+                self.log(f"[stt] Detta unavailable ({type(exc).__name__}), using Whisper")
+        # Keep normal Whisper startup behavior. Load backup models only on demand.
+        for name in (final_model, partial_model):
+            if name != "phonon-2.5":
+                self._whisper(name)
 
-        self.log(f"[stt] loading final model '{final_model}' ({compute_type}, {cpu_threads} threads)")
-        self.final = WhisperModel(final_model, device="cpu",
-                                  compute_type=compute_type, cpu_threads=cpu_threads,
-                                  num_workers=1)
-
-        if partial_model == final_model:
-            self.partial = self.final
-        else:
-            self.log(f"[stt] loading partial model '{partial_model}'")
-            self.partial = WhisperModel(partial_model, device="cpu",
-                                        compute_type=compute_type, cpu_threads=cpu_threads,
-                                        num_workers=1)
-
-        self.hotwords = ""     # set from the meeting brief; big accuracy win on jargon
+    def _whisper(self, name, offline=False):
+        if name not in self._models:
+            from faster_whisper import WhisperModel
+            self.log(f"[stt] loading Whisper {name}")
+            self._models[name] = WhisperModel(name, local_files_only=offline, **self._kwargs)
+        return self._models[name]
 
     def set_hotwords(self, terms):
         """Names, products and jargon from the pre-meeting brief."""
         terms = [t.strip() for t in (terms or []) if t and t.strip()]
-        self.hotwords = ", ".join(terms[:60])
+        self.terms = terms[:60]
+        self.hotwords = ", ".join(self.terms)
+
+    def close(self):
+        if self.preview is not None:
+            with self._lock:
+                self.preview.close()
 
     def transcribe(self, audio, partial=False):
         if audio is None or len(audio) < SR // 10:
             return ""
-        model = self.partial if partial else self.final
+        name = self.partial if partial else self.final
         with self._lock:
-            segments, _ = model.transcribe(
-                audio,
-                language=self.language,
-                beam_size=1 if partial else 2,
-                best_of=1,
-                temperature=0.0,
-                vad_filter=False,                    # already segmented upstream
-                condition_on_previous_text=False,    # stops runaway repetition
-                word_timestamps=False,
-                initial_prompt=self.hotwords or None,
-                no_speech_threshold=0.6,
-                log_prob_threshold=-1.0,
-            )
-            return " ".join(s.text.strip() for s in segments).strip()
+            if name != "phonon-2.5":
+                return self._decode(self._whisper(name), audio, partial)
+            if self.preview is not None:
+                try:
+                    text = self.preview.transcribe(audio, self.terms)
+                    if text is not None:  # Empty text is a valid silence result.
+                        return text
+                except Exception as exc:
+                    self.log(f"[stt] Detta failed ({type(exc).__name__}), using Whisper")
+                    self.preview.close()
+                    self.preview = None
+            if "small.en" not in self._failed:
+                try:
+                    return self._decode(self._whisper("small.en", offline=True), audio, partial)
+                except Exception as exc:
+                    self.log(f"[stt] small.en failed ({type(exc).__name__}), using tiny.en")
+                    self._failed.add("small.en")
+                    self._models.pop("small.en", None)
+            return self._decode(self._whisper("tiny.en", offline=True), audio, partial)
+
+    def _decode(self, model, audio, partial):
+        segments, _ = model.transcribe(
+            audio,
+            language=self.language,
+            beam_size=1 if partial else 2,
+            best_of=1,
+            temperature=0.0,
+            vad_filter=False,                    # already segmented upstream
+            condition_on_previous_text=False,    # stops runaway repetition
+            word_timestamps=False,
+            initial_prompt=self.hotwords or None,
+            no_speech_threshold=0.6,
+            log_prob_threshold=-1.0,
+        )
+        return " ".join(s.text.strip() for s in segments).strip()

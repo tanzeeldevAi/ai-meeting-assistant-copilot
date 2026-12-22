@@ -679,6 +679,8 @@ class Engine:
                 pass
         for s in self.sources.values():
             s.close()
+        if self.stt is not None:
+            self.stt.close()
         try:
             self.p.terminate()
         except Exception:

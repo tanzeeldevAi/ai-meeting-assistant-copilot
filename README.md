@@ -382,6 +382,20 @@ the rules that apply to you.
 
 ---
 
+## Optional local transcription on Mac
+
+If you already use Detta with Phonon-2.5, you can select it under
+**Settings → Local model**. This uses the local adapter in
+`/Applications/Detta.app` in a separate Python process. It relies on an
+internal adapter that may change between versions. No Detta files or
+model weights are included.
+
+Run the standard local setup first so Whisper tiny.en is cached.
+For a more accurate fallback, run the local small.en model once too.
+While Phonon starts or if the adapter fails, the app tries cached
+small.en, then tiny.en. It does not download models during fallback.
+The default speech backend is unchanged.
+
 ## Troubleshooting
 
 <details>
