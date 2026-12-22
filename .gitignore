@@ -9,6 +9,7 @@ __pycache__/
 
 # Built from audio/mac/syscap.swift by SETUP-MAC.command.
 audio/mac/syscap
+vision/meet-window
 
 # Exports and scratch.
 *.docx

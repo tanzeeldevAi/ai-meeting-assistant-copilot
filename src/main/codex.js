@@ -169,6 +169,7 @@ class CodexEngine {
       '--ignore-user-config', '--ignore-rules',
       '-s', 'read-only', '-C', workDir(),
       '-c', `model_reasoning_effort=${opts.effort || this.effort}`,
+      ...(opts.image ? ['--image', opts.image] : []),
       ...(this.model ? ['-m', this.model] : []),
       // The prompt goes in on stdin: a long brief would overflow the Windows
       // command-line limit (32,767 characters) as an argument.

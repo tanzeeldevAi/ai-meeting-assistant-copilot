@@ -371,9 +371,15 @@ measurement is in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 - Your briefs, transcripts and settings are saved only on your computer, in the
   `data/` folder, which is never uploaded.
 - Speech to text runs on your computer unless you choose the cloud option.
-- The only thing that leaves your computer is what the AI needs to write an answer:
+- The AI uses the following to write an answer:
   the brief and the recent conversation, sent to Claude or ChatGPT under your own
   account.
+- On macOS 14 or newer with ChatGPT, **Live → Find windows** lists visible
+  Meet windows, including the installed Chrome app. With permission from
+  everyone on the call, select a window and click **Analyze** to send one
+  image of that window to ChatGPT for a follow-up question. No continuous
+  capture runs. A temporary JPEG is removed after the request finishes.
+  This needs Screen Recording permission and a recent Codex CLI.
 - The phone view is a private link with a secret code in it, and only works on your own Wi-Fi.
 
 **Use it responsibly.** In many places you must tell people before you transcribe a

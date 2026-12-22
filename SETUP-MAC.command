@@ -45,6 +45,10 @@ if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 13 ]; then
 else
   command -v swiftc >/dev/null || fail "Apple's developer tools are missing. Run:  xcode-select --install  then run this again."
   swiftc -O -o audio/mac/syscap audio/mac/syscap.swift || fail "The Swift build failed. Run:  xcode-select --install  then try again."
+  if [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]; then
+    swiftc -O -target "$(uname -m)-apple-macosx14.0" -o vision/meet-window vision/MeetWindow.swift \
+      || echo "Optional Meet capture unavailable. Audio will still work."
+  fi
 fi
 
 echo "[5/5] Downloading the speech model (about 75 MB, once)..."

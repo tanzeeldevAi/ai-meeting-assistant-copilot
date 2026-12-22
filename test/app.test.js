@@ -255,6 +255,32 @@ test('brain: a failure in the second meeting is reported, not swallowed', async 
   await b.stop();
 });
 
+test('Meet analysis only accepts a listed window and cleans up after an AI error', async () => {
+  const { Meet } = require('../src/main/meet');
+  const meet = new Meet(async args => args.length ? Buffer.from('sample') : '[{"key":"selected"}]');
+  let file;
+  const engine = {
+    send: async (_prompt, _delta, { image }) => {
+      file = image;
+      assert.equal(fs.readFileSync(file, 'utf8'), 'sample');
+      throw new Error('AI unavailable');
+    },
+  };
+  await meet.list();
+  await assert.rejects(meet.analyze('wrong', engine), /listed/);
+  await assert.rejects(meet.analyze('selected', engine), /unavailable/);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('stopping the call while capturing a window prevents sending it', async () => {
+  const { Meet } = require('../src/main/meet');
+  const meet = new Meet(async args => args.length ? Buffer.from('sample') : '[{"key":"selected"}]');
+  await meet.list();
+  const pending = meet.analyze('selected', { abort() {}, send() { assert.fail('sent after stop'); } });
+  meet.clear();
+  assert.equal(await pending, undefined);
+  await assert.rejects(meet.analyze('selected', {}), /listed/);
+});
 // ----------------------------------------------------------- Word export
 
 test('a meeting exports to a real .docx file', async () => {

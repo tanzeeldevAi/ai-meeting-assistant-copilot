@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('copilot', {
   state: () => ipcRenderer.invoke('state'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (p) => ipcRenderer.invoke('settings:save', p),
+  listMeetWindows: () => ipcRenderer.invoke('meet:list'),
+  analyzeMeet: key => ipcRenderer.invoke('meet:analyze', key),
   listMeetings: () => ipcRenderer.invoke('meeting:list'),
   getMeeting: (id) => ipcRenderer.invoke('meeting:get', id),
   createMeeting: () => ipcRenderer.invoke('meeting:create'),
