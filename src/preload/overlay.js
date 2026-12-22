@@ -10,6 +10,7 @@ const EVENTS = [
 ];
 
 contextBridge.exposeInMainWorld('copilot', {
+  setPace: (seconds) => ipcRenderer.invoke('pace:set', seconds),
   on(channel, fn) {
     if (!EVENTS.includes(channel)) return () => {};
     const h = (_e, payload) => fn(payload);

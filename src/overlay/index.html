@@ -46,6 +46,10 @@
 
   <section id="suggests" class="hidden"></section>
 
+  <label class="livePace">Min. time between replies
+    <input type="range" min="0" max="60" step="1" value="0" />
+    <output>0s</output>
+  </label>
   <footer id="foot">
     <input id="ask" type="text" placeholder="Ask the AI anything (Ctrl+Shift+A)…" autocomplete="off" spellcheck="false" />
     <button id="askGo" title="Send">↩</button>
@@ -54,5 +58,6 @@
 
 </div>
 <script src="overlay.js"></script>
+<script src="pace.js"></script>
 </body>
 </html>

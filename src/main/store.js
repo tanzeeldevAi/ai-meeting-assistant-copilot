@@ -54,6 +54,7 @@ const DEFAULT_SETTINGS = {
     style: 'conversational',
     maxWords: 110,
     autoAnswer: true,
+    sayInterval: 0,
     suggestions: true,
     mock: false,
     apiKey: '',              // Anthropic key: only if the CLI cannot use the subscription

@@ -345,6 +345,13 @@ The measurements behind this are in [docs/SCREEN-SHARE.md](docs/SCREEN-SHARE.md)
 
 ---
 
+## Pacing automatic replies
+
+Use the slider in the overlay to group new speech for up to 60 seconds
+between automatic replies. The first reply is immediate. Set it to zero
+for the original behavior. Typed questions bypass the timer. In Settings,
+you can also choose a model ID available to your signed-in Codex CLI.
+
 ## Speed
 
 Two things take time after the other person stops talking: turning their speech into

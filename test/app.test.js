@@ -102,6 +102,27 @@ test('JSON is recovered from a fenced or chatty reply', () => {
   assert.equal(parseJSON('no json here'), null);
 });
 
+test('pacing groups speech, reacts to live changes and forgets the last meeting', () => {
+  const { Pace } = require('../src/main/pace');
+  let now = 1000;
+  const pace = new Pace(() => now);
+  const calls = [];
+  const add = text => pace.add(text, now, 12, (batch, context) => calls.push([batch, context]));
+  add('first');
+  now += 1000;
+  add('one');
+  now += 1000;
+  add('two');
+  assert.deepEqual(calls, [['first', 1000]]);
+  pace.setInterval(0);
+  assert.deepEqual(calls[1], ['one two', 2000]);
+  add('discard');
+  pace.clear();
+  add('next meeting');
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2][0], 'next meeting');
+  pace.clear();
+});
 // ----------------------------------------------------------- turn buffer
 
 test('a finished question is released after a short pause, as one turn', async () => {

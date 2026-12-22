@@ -308,6 +308,7 @@ async function loadSettings() {
   $('sOpenaiModel').value = s.brain.openaiModel || 'gpt-4o-mini';
   $('sOpenaiKey').value = s.brain.openaiKey || '';
   $('sFallback').checked = s.brain.fallbackToOpenAI !== false;
+  $('sCodexModel').value = s.brain.codexModel || '';
   $('sAuto').checked = s.brain.autoAnswer;
   $('sSuggest').checked = s.brain.suggestions;
   $('sPartials').checked = s.audio.partials;
@@ -322,6 +323,7 @@ $('saveSettings').onclick = async () => {
       model: $('sModel').value,
       deepModel: $('sDeepModel').value,
       maxWords: parseInt($('sWords').value, 10) || 60,
+      codexModel: $('sCodexModel').value.trim(),
       autoAnswer: $('sAuto').checked,
       suggestions: $('sSuggest').checked,
       mock: $('sMock').checked,

@@ -77,6 +77,8 @@ let turnsSinceSuggest = 0;
 // Holds their sentences until they have actually stopped talking. See
 // turnbuffer.js -- 95 s of continuous speech arrives as eight separate finals,
 // and answering each one rewrites the panel while they are still mid-thought.
+const { Pace } = require('./pace');
+const pace = new Pace();
 const themBuffer = new TurnBuffer({
   quietMs: 1200,      // half a sentence: wait, do not guess
   readyMs: 250,       // finished sentence: go almost immediately
@@ -88,8 +90,11 @@ const themBuffer = new TurnBuffer({
       // Drop the sentences being answered out of the context window, or Claude
       // is shown them twice.
       const ctx = recentTurns().slice(0, -info.parts);
-      const id = brain.answer(text, ctx);
-      if (id == null) toOverlay('no-answer-needed', { text });
+      pace.add(text, ctx, settings.brain.sayInterval, (batch, context) => {
+        const id = brain?.answer(batch, context);
+        if (id == null) toOverlay('no-answer-needed', { text: batch });
+        return id;
+      });
     }
     if (info.interim) toOverlay('interim-answer', { text });
   },
@@ -365,6 +370,7 @@ function collectTerms(brief) {
 async function stopListening() {
   listening = false;
   themBuffer.reset();
+  pace.clear();
   if (bridge) { await bridge.stop(); bridge = null; }
   if (brain) { await brain.stop(); brain = null; }
   if (meeting) { meeting.endedAt = new Date().toISOString(); persistMeeting(); }
@@ -386,6 +392,7 @@ function publicState() {
     mock: !!brain?.mock,
     authError: brain?.authError || null,
     clickThrough: !!settings.overlay.clickThrough,
+    sayInterval: settings.brain.sayInterval,
     opacity: clampOpacity(settings.overlay.opacity),
     capture: captureMode,
     share: shareState,
@@ -665,10 +672,18 @@ function registerIpc() {
   });
 
   ipcMain.handle('state', () => publicState());
+  ipcMain.handle('pace:set', (_e, seconds) => {
+    if (Number.isInteger(seconds) && seconds >= 0 && seconds <= 60) {
+      settings = store.saveSettings({ brain: { sayInterval: seconds } });
+      pace.setInterval(seconds);
+    }
+    return settings.brain.sayInterval;
+  });
   ipcMain.handle('settings:get', () => store.getSettings());
   ipcMain.handle('settings:save', async (_e, patch) => {
     const before = JSON.stringify(settings.audio);
     settings = store.saveSettings(patch);
+    if (!settings.brain.autoAnswer) pace.clear();
     registerHotkeys();
     if (overlay) overlay.setOpacity(clampOpacity(settings.overlay.opacity));
 
@@ -701,7 +716,7 @@ function registerIpc() {
 
   ipcMain.handle('listen:start', (_e, id) => startListening(id));
   ipcMain.handle('listen:stop', () => stopListening());
-  ipcMain.handle('listen:pause', () => (bridge ? bridge.pause() : false));
+  ipcMain.handle('listen:pause', () => { pace.clear(); return bridge ? bridge.pause() : false; });
   ipcMain.handle('listen:resume', () => (bridge ? bridge.resume() : false));
 
   ipcMain.handle('brain:ask', (_e, q) => (brain ? brain.ask(q, recentTurns()) : null));
