@@ -1,7 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = ['state', 'devices', 'error', 'turn', 'note', 'summary', 'companion', 'share', 'share-hidden'];
+const EVENTS = ['state', 'devices', 'error', 'turn', 'history', 'note', 'summary', 'companion', 'share', 'share-hidden'];
 
 contextBridge.exposeInMainWorld('copilot', {
   on(channel, fn) {

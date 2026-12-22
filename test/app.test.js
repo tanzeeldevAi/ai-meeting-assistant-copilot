@@ -347,3 +347,49 @@ test("codex: the installer's own Node and Codex come first on the CLI's PATH", (
   const node = process.platform === 'win32' ? path.join(rt, 'node') : path.join(rt, 'node', 'bin');
   assert.ok(parts.indexOf(node) > 0 && parts.indexOf(node) < 4, 'own Node is near the front');
 });
+
+const { EventEmitter } = require('node:events');
+const { mergeBrief, recordHistory } = require('../src/main/history');
+
+test('saving an old brief preserves answers and transcript recorded since it opened', () => {
+  const latest = { id: 'a', transcript: [1], answers: [{ text: 'saved' }], endedAt: 'today' };
+  const brief = { title: 'New title' };
+  const saved = mergeBrief(latest, { id: 'a', brief, answers: [], transcript: [] });
+  assert.deepEqual(saved, { ...latest, brief });
+  assert.throws(() => mergeBrief(null, saved));
+  assert.throws(() => mergeBrief(latest, { id: 'b', brief }));
+});
+
+test('history pairs overlapping requests by id and skips background suggestions', () => {
+  const brain = new EventEmitter();
+  const meeting = { answers: [] };
+  const snapshots = [];
+  recordHistory(brain, meeting, () => snapshots.push(JSON.stringify(meeting)));
+  brain.emit('start', { id: 1, kind: 'ask', theySaid: 'What changed?' });
+  assert.equal(JSON.parse(snapshots[0]).answers[0].partial, true);
+  brain.emit('start', { id: 2, kind: 'answer', theySaid: 'When can we ship?' });
+  brain.emit('start', { id: 3, kind: 'suggest' });
+  brain.emit('done', { id: 3, text: 'Background' });
+  brain.emit('done', { id: 2, text: 'Friday' });
+  brain.emit('done', { id: 1, text: 'The deadline' });
+  assert.deepEqual(meeting.answers.map(a => [a.kind, a.forText, a.text]), [
+    ['ask', 'What changed?', 'The deadline'],
+    ['answer', 'When can we ship?', 'Friday'],
+  ]);
+  assert.equal(meeting.answers[0].partial, undefined);
+});
+
+test('interrupted questions stay readable and late replies cannot change a closed meeting', () => {
+  const brain = new EventEmitter();
+  const meeting = {};
+  const close = recordHistory(brain, meeting, () => {});
+  brain.emit('start', { id: 1, kind: 'answer', theySaid: 'Hello' });
+  brain.emit('done', { id: 1, skipped: true, text: '---' });
+  brain.emit('start', { id: 2, kind: 'ask', theySaid: 'Why?' });
+  brain.emit('delta', { id: 2, full: 'Because' });
+  close();
+  brain.emit('done', { id: 2, text: 'Too late' });
+  assert.equal(meeting.answers.length, 1);
+  assert.equal(meeting.answers[0].text, 'Because');
+  assert.equal(meeting.answers[0].partial, true);
+});

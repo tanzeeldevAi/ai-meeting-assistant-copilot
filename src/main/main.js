@@ -9,6 +9,7 @@
 
 const { app, BrowserWindow, globalShortcut, ipcMain, screen, shell, desktopCapturer } = require('electron');
 const path = require('path');
+const { mergeBrief, recordHistory } = require('./history');
 
 // Anything that kills startup must leave a trace. A silent failure here shows
 // up to the user as "the app opens but there are no windows", with nothing to
@@ -62,6 +63,7 @@ let bridge = null;
 let brain = null;
 
 let settings = store.getSettings();
+let closeHistory;
 let meeting = null;          // active meeting record
 let listening = false;
 let lastTheySaid = '';
@@ -320,6 +322,11 @@ async function startListening(meetingId) {
   // Brain first: it is the slow one to warm up, and it can warm up while audio
   // models are still loading.
   brain = new Brain();
+  closeHistory?.();
+  closeHistory = recordHistory(brain, meeting, () => {
+    persistMeeting();
+    toDashboard('history', { id: meeting.id, answers: meeting.answers });
+  });
   wireBrain();
   await brain.start(meeting.brief, brainSettings(settings.brain));
 
@@ -366,6 +373,7 @@ async function stopListening() {
   listening = false;
   themBuffer.reset();
   if (bridge) { await bridge.stop(); bridge = null; }
+  closeHistory?.();
   if (brain) { await brain.stop(); brain = null; }
   if (meeting) { meeting.endedAt = new Date().toISOString(); persistMeeting(); }
   toPhone('state', { listening: false });
@@ -449,7 +457,7 @@ function onFinalTurn(m) {
   meeting.transcript.push(turn);
   persistMeeting();
   toOverlay('turn', turn);
-  toDashboard('turn', turn);
+  toDashboard('turn', { id: meeting.id, turn });
   toPhone('turn', { role: turn.role, text: turn.text });
 
   if (m.role !== 'them') {
@@ -489,21 +497,11 @@ function wireBrain() {
       toPhone('answer', { phase: 'done', text: d.text, ms: d.ms, skipped: d.skipped });
     }
     if (!meeting) return;
-    if (d.kind === 'answer' && !d.skipped) {
-      // Store the question TEXT. The old `forTurn` index was captured when the
-      // answer finished, so anything said in the meantime shifted it -- the
-      // saved notes showed answers attributed to the wrong turn, including to
-      // the user's own lines.
-      meeting.answers.push({
-        forText: lastTheySaid, text: d.text, at: Date.now(), usedIt: null,
-      });
-      persistMeeting();
-    }
     if (d.kind === 'summary') {
       try { meeting.summary = JSON.parse(d.text.replace(/^```(?:json)?|```$/g, '').trim()); }
       catch { meeting.summary = { summary: d.text }; }
       persistMeeting();
-      toDashboard('summary', meeting.summary);
+      toDashboard('summary', { id: meeting.id, summary: meeting.summary });
     }
   });
 
@@ -690,7 +688,8 @@ function registerIpc() {
   ipcMain.handle('meeting:get', (_e, id) => store.getMeeting(id));
   ipcMain.handle('meeting:create', () => store.createMeeting());
   ipcMain.handle('meeting:save', (_e, m) => {
-    const saved = store.saveMeeting(m);
+    const latest = meeting?.id === m.id ? meeting : store.getMeeting(m.id);
+    const saved = store.saveMeeting(mergeBrief(latest, m));
     if (meeting && saved && saved.id === meeting.id) {
       meeting = saved;
       if (bridge) bridge.setHotwords(collectTerms(saved.brief));
@@ -720,10 +719,12 @@ function registerIpc() {
     const s = store.getSettings();
     const r = await summariseTranscript(m.transcript, m.brief, brainSettings(s.brain));
     if (r.ok) {
-      m.summary = r.summary;
-      store.saveMeeting(m);
-      if (meeting && meeting.id === m.id) meeting = m;
-      toDashboard('summary', r.summary);
+      // Turns and answers can arrive while the summary is being generated.
+      const latest = meeting?.id === m.id ? meeting : store.getMeeting(m.id);
+      if (!latest) return { ok: false, error: 'Meeting not found.' };
+      latest.summary = r.summary;
+      store.saveMeeting(latest);
+      toDashboard('summary', { id: m.id, summary: r.summary });
     }
     return r;
   });

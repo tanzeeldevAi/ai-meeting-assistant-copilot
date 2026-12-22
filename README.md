@@ -366,9 +366,16 @@ measurement is in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ---
 
+## Meeting history
+
+Select a meeting in the sidebar and open **History**. Search the transcript,
+your typed questions and replies, or the **Say this** suggestions. Use the
+filter to see just one of those. Reopening a meeting does not start the mic
+or send anything to the AI. Interrupted replies are marked incomplete.
+
 ## Privacy
 
-- Your briefs, transcripts and settings are saved only on your computer, in the
+- Your briefs, transcripts, questions, AI replies and settings are saved locally in the
   `data/` folder, which is never uploaded.
 - Speech to text runs on your computer unless you choose the cloud option.
 - The only thing that leaves your computer is what the AI needs to write an answer:

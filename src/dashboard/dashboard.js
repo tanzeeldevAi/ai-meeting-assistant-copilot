@@ -14,6 +14,7 @@ for (const b of document.querySelectorAll('#tabs button')) {
   b.onclick = () => {
     document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+    if (b.dataset.tab === 'history') renderHistory();
   };
 }
 
@@ -62,6 +63,9 @@ async function load(id) {
   $('background').value = b.background || '';
   $('terms').value = (b.terms || []).join(', ');
 
+  $('historySearch').value = '';
+  $('historyFilter').value = '';
+  renderHistory();
   renderTranscript(current.transcript || []);
   renderSummary(current.summary);
   renderNotes(current.notes || []);
@@ -212,6 +216,47 @@ function setLive(on) {
   $('stopBtn').classList.toggle('hidden', !on);
 }
 
+// ---------------- saved history ----------------
+
+function renderHistory() {
+  if (!$('tab-history').classList.contains('on') || !current) return;
+  const query = $('historySearch').value.toLowerCase().trim();
+  const filter = $('historyFilter').value;
+  const turns = current.transcript || [];
+  const entries = [
+    ...turns.map(t => ({ ...t, kind: 'speech' })),
+    ...(current.answers || []),
+  ].sort((a, b) => a.at - b.at);
+  const rows = document.createDocumentFragment();
+  for (const entry of entries) {
+    const kind = entry.kind || 'answer'; // Older files only saved Say this.
+    if (filter && kind !== filter) continue;
+    const prompt = entry.forText || turns[entry.forTurn]?.text || '';
+    if (query && ![entry.text, prompt].some(s => s?.toLowerCase().includes(query))) continue;
+
+    const row = document.createElement('article');
+    row.className = 'history-entry ' + kind;
+    const label = document.createElement('strong');
+    const speaker = entry.role === 'me' ? 'You' : 'Them';
+    const title = kind === 'speech' ? speaker : kind === 'ask' ? 'My question' : 'Say this';
+    label.textContent = title + ' · ' + new Date(entry.at).toLocaleTimeString();
+    if (entry.partial) label.textContent += ' · Incomplete';
+    row.append(label);
+    if (prompt) {
+      const quote = document.createElement('blockquote');
+      quote.textContent = prompt;
+      row.append(quote);
+    }
+    row.append(document.createTextNode(entry.text));
+    rows.append(row);
+  }
+  $('historyList').replaceChildren(rows.childElementCount ? rows :
+    entries.length ? 'No matches.' : 'No history yet.');
+}
+
+$('historySearch').oninput = renderHistory;
+$('historyFilter').onchange = renderHistory;
+
 // ---------------- live feed ----------------
 
 function renderTranscript(turns) {
@@ -275,7 +320,9 @@ $('summariseBtn').onclick = async () => {
   hideErr();
   $('summary').className = 'hint';
   $('summary').textContent = 'Generating…';
-  const r = await api.summarise(current.id);          // works on any meeting, live or not
+  const id = current.id;
+  const r = await api.summarise(id);
+  if (current?.id !== id) return;
   if (!r || !r.ok) {
     $('summary').textContent = 'No summary yet.';
     showErr(r?.error || 'Could not generate a summary.');
@@ -531,9 +578,19 @@ api.on('share', (s) => {
 api.on('share-hidden', (m) => { if (m && m.reason) showErr(m.reason); });
 api.on('state', (s) => { setLive(s.listening); refreshCompanion(); if (s.authError) showErr('Claude is not signed in for this app. Open a terminal, run  claude , type  /login  inside it and finish in the browser, then restart Meeting Copilot.'); });
 api.on('error', (e) => showErr(e.message || 'Error'));
-api.on('turn', (t) => { appendTurn(t); if (current) (current.transcript = current.transcript || []).push(t); });
+api.on('turn', ({ id, turn }) => {
+  if (current?.id !== id) return;
+  appendTurn(turn);
+  current.transcript.push(turn);
+  renderHistory();
+});
+api.on('history', ({ id, answers }) => {
+  if (current?.id !== id) return;
+  current.answers = answers;
+  renderHistory();
+});
 api.on('devices', (m) => { $('devices').textContent = m.loopback ? `hearing: ${m.loopback}   |   mic: ${m.mic || 'none'}` : 'No speaker loopback found.'; });
-api.on('summary', (s) => renderSummary(s));
+api.on('summary', ({ id, summary }) => { if (current?.id === id) renderSummary(summary); });
 api.on('note', () => current && renderNotes(current.notes || []));
 
 // ---------------- AI connection ----------------
