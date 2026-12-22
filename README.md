@@ -325,6 +325,10 @@ On a Mac these use the **Control** key. Drag the overlay from anywhere on it. **
 
 ---
 
+Questions typed into the overlay appear under **My questions**. You can
+collapse that section while reading **Say this** and expand it again during
+the call. The overlay clears the conversation when you stop listening.
+
 ## Screen sharing
 
 **Share a window or a tab, not your entire screen.** Then the overlay is not part of

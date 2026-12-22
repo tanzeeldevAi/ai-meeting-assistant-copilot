@@ -56,7 +56,34 @@ function level(el, v) {
 
 const on = window.copilot.on;
 
+const chat = $('chat'), chatLog = $('chatLog'), collapseChat = $('collapseChat');
+const replies = new Map();
+let chatMeeting;
+
+function expandChat(expanded) {
+  chatLog.hidden = !expanded;
+  collapseChat.setAttribute('aria-expanded', String(expanded));
+  collapseChat.textContent = expanded ? 'My questions ▾' : 'My questions ▸';
+}
+
+collapseChat.onclick = () => expandChat(chatLog.hidden);
+
+function updateReply(id, text, finished = false) {
+  const reply = replies.get(id);
+  if (!reply) return;
+  const follow = chatLog.scrollHeight - chatLog.clientHeight - chatLog.scrollTop < 24;
+  reply.textContent = text;
+  if (follow) chatLog.scrollTop = chatLog.scrollHeight;
+  if (finished) replies.delete(id);
+}
+
 on('state', (s) => {
+  if (s.meetingId !== chatMeeting || !s.listening) {
+    chatMeeting = s.meetingId;
+    replies.clear();
+    chatLog.replaceChildren();
+    chat.classList.add('hidden');
+  }
   if (s.authError) {
     showBanner('Claude is not signed in. In a terminal run  claude , type  /login , then restart.');
   } else if (s.mock) {
@@ -130,6 +157,18 @@ on('no-answer-needed', () => {
 });
 
 on('answer:start', (s) => {
+  if (s.kind === 'ask') {
+    const prompt = document.createElement('strong');
+    prompt.textContent = s.theySaid;
+    const reply = document.createElement('div');
+    reply.textContent = 'Thinking…';
+    replies.set(s.id, reply);
+    chat.classList.remove('hidden');
+    expandChat(true);
+    chatLog.append(prompt, reply);
+    chatLog.scrollTop = chatLog.scrollHeight;
+    return;
+  }
   // Suggestions run in the background and must NEVER disturb the answer panel.
   // (They used to clear it, so a suggestion arriving right after an answer wiped
   // the words the user was still reading off the screen.)
@@ -151,6 +190,7 @@ on('answer:start', (s) => {
 });
 
 on('answer:delta', (d) => {
+  if (d.kind === 'ask') return updateReply(d.id, d.full);
   if (d.id !== activeAnswer) return;
   if (d.kind === 'suggest') return;              // rendered whole, on completion
   if (answerMeta.textContent === 'thinking…') {
@@ -169,10 +209,12 @@ answer.addEventListener('wheel', () => { answerUserScrolled = true; }, { passive
 answer.addEventListener('mousedown', () => { answerUserScrolled = true; });
 
 on('answer:superseded', (s) => {
+  if (replies.has(s.id)) return updateReply(s.id, 'Reply interrupted.', true);
   if (s.id === activeAnswer) answerMeta.textContent = 'superseded';
 });
 
 on('answer:done', (d) => {
+  if (d.kind === 'ask') return updateReply(d.id, d.skipped ? 'No reply.' : d.text, true);
   if (d.kind === 'suggest') {
     if (d.id !== activeSuggest) return;
     activeSuggest = null;
@@ -208,6 +250,7 @@ on('answer:done', (d) => {
 });
 
 on('answer:error', (e) => {
+  if (e.kind === 'ask') return updateReply(e.id, e.message || 'Reply failed.', true);
   suggests.classList.remove('loading');
   answer.classList.remove('thinking');
   answerMeta.textContent = 'failed';

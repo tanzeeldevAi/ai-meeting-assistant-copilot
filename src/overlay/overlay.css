@@ -253,3 +253,9 @@ body.ghost #bar { border-bottom-color: var(--accent); }
   #answer { font-size: 15.5px; }
   #suggests { max-height: 56px; }
 }
+
+#chat{ flex:0 1 auto; min-height:0; border-top:1px solid var(--line); -webkit-app-region:no-drag; }
+#collapseChat{ padding:6px 12px; color:var(--them); background:none; border:0; font:600 12px system-ui; cursor:pointer; }
+#chatLog{ max-height:25vh; padding:0 12px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+#chatLog strong{ display:block; color:var(--them); margin:4px 0; font-size:13px; }
+#chatLog div{ font-size:15px; line-height:1.45; padding-bottom:10px; }
