@@ -347,3 +347,28 @@ test("codex: the installer's own Node and Codex come first on the CLI's PATH", (
   const node = process.platform === 'win32' ? path.join(rt, 'node') : path.join(rt, 'node', 'bin');
   assert.ok(parts.indexOf(node) > 0 && parts.indexOf(node) < 4, 'own Node is near the front');
 });
+
+test('brain: spawnEnv keeps process.env, strips parent vars, and reads ~/.claude/settings.json', () => {
+  const { spawnEnv } = require('../src/main/brain');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-home-'));
+  fs.mkdirSync(path.join(tmp, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, '.claude', 'settings.json'), JSON.stringify({
+    env: { MC_T_FILE: 'from-file', MC_T_ENV: 'ignore' },
+  }));
+  const keys = ['USERPROFILE', 'HOME', 'MC_T_ENV', 'MC_T_FILE', 'CLAUDECODE', 'CLAUDE_CODE_PORT', 'CLAUDE_AGENT_SDK_VERSION'];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  Object.assign(process.env, { USERPROFILE: tmp, HOME: tmp, MC_T_ENV: 'from-env', CLAUDECODE: '1', CLAUDE_CODE_PORT: '1', CLAUDE_AGENT_SDK_VERSION: '1' });
+  delete process.env.MC_T_FILE;
+  try {
+    const env = spawnEnv({ apiKey: ' sk-test ' });
+    assert.equal(env.MC_T_ENV, 'from-env');
+    assert.equal(env.MC_T_FILE, 'from-file');
+    assert.equal(env.ANTHROPIC_API_KEY, 'sk-test');
+    assert.equal('CLAUDECODE' in env, false);
+    assert.equal('CLAUDE_CODE_PORT' in env, false);
+    assert.equal('CLAUDE_AGENT_SDK_VERSION' in env, false);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

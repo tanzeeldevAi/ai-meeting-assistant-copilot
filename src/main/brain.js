@@ -25,29 +25,48 @@ const { CodexEngine } = require('./codex');
 /**
  * Environment for the spawned Claude CLI.
  *
- * Two jobs:
+ * Three jobs:
  *
- * 1. If the user supplied an API key, hand it over. Claude Code normally uses
- *    the subscription via a stored OAuth token, but that token is not always on
- *    disk -- on this machine the Desktop app keeps its session in memory and
- *    `~/.claude/.credentials.json` holds empty tokens, so a separately-launched
- *    app gets "OAuth session expired". A key is the reliable fallback (it bills
- *    per token rather than using the subscription).
+ * 1. Start from the current process environment (macOS also prepends the node
+ *    shim and Homebrew paths via `macBaseEnv()`). Passing a bare `{}` to the
+ *    Agent SDK replaces `process.env` instead of merging it, which on Windows
+ *    and Linux strips `USERPROFILE`/`HOME`, `PATH`, and proxy/gateway variables.
  *
  * 2. Strip the CLAUDE_CODE_* variables of a parent Claude session. If this app
  *    is ever started FROM inside Claude Code, the child inherits session state
  *    that points at a host auth channel it cannot reach, and fails confusingly.
+ *
+ * 3. Merge any `env` entries from `~/.claude/settings.json` (used by custom
+ *    gateways/proxies like ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN that the
+ *    Agent SDK does not load by default), then apply an explicit API key from
+ *    Settings if the user supplied one.
  */
 function spawnEnv(settings = {}) {
-  const env = process.platform === 'darwin' ? macBaseEnv() : {};
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+
+  const env = process.platform === 'darwin' ? macBaseEnv() : { ...process.env };
+
+  for (const k of Object.keys(env)) {
+    if (/^CLAUDE_CODE_/.test(k) || k === 'CLAUDECODE' || k === 'CLAUDE_AGENT_SDK_VERSION') {
+      delete env[k];
+    }
+  }
+
+  try {
+    const file = path.join(os.homedir(), '.claude', 'settings.json');
+    const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (cfg && cfg.env && typeof cfg.env === 'object') {
+      for (const [k, v] of Object.entries(cfg.env)) {
+        if (env[k] === undefined && v !== undefined && v !== null) env[k] = String(v);
+      }
+    }
+  } catch { /* missing or unreadable settings.json is normal */ }
+
   const key = (settings.apiKey || '').trim();
   if (key) env.ANTHROPIC_API_KEY = key;
 
-  for (const k of Object.keys(process.env)) {
-    if (/^CLAUDE_CODE_/.test(k) || k === 'CLAUDECODE' || k === 'CLAUDE_AGENT_SDK_VERSION') {
-      env[k] = undefined;                    // undefined removes it for the child
-    }
-  }
   return env;
 }
 
