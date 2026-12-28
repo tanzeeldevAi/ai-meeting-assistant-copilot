@@ -21,6 +21,9 @@
   "devDependencies": {
     "electron": "^34.5.8"
   },
+  "overrides": {
+    "yauzl": "^3.3.1"
+  },
   "license": "MIT",
   "author": "Tanzeel (https://github.com/tanzeeldevAi)",
   "repository": {
