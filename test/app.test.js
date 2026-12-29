@@ -12,10 +12,31 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { Brain, needsAnswer, buildSystem, parseJSON } = require('../src/main/brain');
+const { Brain, needsAnswer, buildSystem, parseJSON, clarifyBrief, summariseTranscript } = require('../src/main/brain');
 const { TurnBuffer } = require('../src/main/turnbuffer');
 const { CodexEngine, explain } = require('../src/main/codex');
 const { OpenAIEngine } = require('../src/main/openai');
+const { GeminiEngine } = require('../src/main/gemini');
+
+/** Build a fake SSE Response stream from an array of string chunks. */
+function sseResponse(chunks) {
+  const enc = new TextEncoder();
+  let i = 0;
+  return {
+    ok: true,
+    status: 200,
+    body: {
+      getReader() {
+        return {
+          async read() {
+            if (i >= chunks.length) return { done: true, value: undefined };
+            return { done: false, value: enc.encode(chunks[i++]) };
+          },
+        };
+      },
+    },
+  };
+}
 
 // ------------------------------------------------------------ a fake codex
 
@@ -191,6 +212,84 @@ test('openai: no key, bad key and no credit each give a clear message', async ()
   }
 });
 
+// ----------------------------------------------------------- Gemini API engine
+
+test('gemini: no key, bad key and rate limit each give a clear message', async () => {
+  await assert.rejects(new GeminiEngine({}).send('hi'), /No Gemini API key/);
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({ ok: false, status: 403, text: async () => 'API_KEY_INVALID' });
+    await assert.rejects(new GeminiEngine({ geminiKey: 'AIza-bad' }).send('hi'), /rejected the API key/);
+    globalThis.fetch = async () => ({ ok: false, status: 429, text: async () => 'RESOURCE_EXHAUSTED' });
+    await assert.rejects(new GeminiEngine({ geminiKey: 'AIza-test' }).send('hi'), /rate limit or quota exceeded/);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('gemini: streams SSE chunks, skips thought parts, and configures thinking & JSON headroom', async () => {
+  const real = globalThis.fetch;
+  const calls = [];
+  try {
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+      return sseResponse([
+        'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"internal"}]}}]}\n\n',
+        'data: {"candidates":[{"content":{"parts":[{"text":"Yes, we can "}]}}]}\n\n',
+        'data: {"candidates":[{"content":{"parts":[{"text":"start Monday."}]}}]}\n\n',
+      ]);
+    };
+    const e = new GeminiEngine({ geminiKey: 'AIza-test', geminiModel: 'gemini-2.5-flash' });
+    e.setSystem('SYS');
+    const deltas = [];
+    const reply = await e.send('When can you start?', (chunk, full) => deltas.push([chunk, full]));
+    assert.equal(reply, 'Yes, we can start Monday.');
+    assert.deepEqual(deltas, [
+      ['Yes, we can ', 'Yes, we can '],
+      ['start Monday.', 'Yes, we can start Monday.'],
+    ]);
+    assert.equal(calls[0].headers['x-goog-api-key'], 'AIza-test');
+    assert.match(calls[0].url, /gemini-2\.5-flash:streamGenerateContent\?alt=sse$/);
+    assert.equal(calls[0].body.systemInstruction.parts[0].text, 'SYS');
+    assert.deepEqual(calls[0].body.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+    assert.equal(calls[0].body.generationConfig.maxOutputTokens, 400);
+
+    // 2.5 Pro cannot disable thinking: pins budget to 128 and adds token headroom
+    const pro = new GeminiEngine({ geminiKey: 'AIza-test', geminiModel: 'gemini-2.5-pro' });
+    await pro.send('Hello?');
+    assert.deepEqual(calls[1].body.generationConfig.thinkingConfig, { thinkingBudget: 128 });
+    assert.ok(calls[1].body.generationConfig.maxOutputTokens > 400);
+
+    // Deep JSON mode (prep/summary): enables JSON mime type and headroom
+    await e.send('Summarise', null, { maxTokens: 1200, disableThinking: false, json: true });
+    assert.equal(calls[2].body.generationConfig.responseMimeType, 'application/json');
+    assert.deepEqual(calls[2].body.generationConfig.thinkingConfig, { thinkingBudget: 1024 });
+    assert.ok(calls[2].body.generationConfig.maxOutputTokens >= 2048);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('gemini: surfaces safety blocks and supports GEMINI_API_KEY env fallback', async () => {
+  const real = globalThis.fetch;
+  const prevKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'AIza-env';
+  try {
+    const e = new GeminiEngine({});
+    assert.equal(e.configured, true);
+    assert.equal(e.apiKey, 'AIza-env');
+
+    globalThis.fetch = async () => sseResponse([
+      'data: {"candidates":[{"finishReason":"SAFETY"}]}\n\n',
+    ]);
+    await assert.rejects(e.send('blocked?'), /Gemini blocked the response \(SAFETY\)/);
+  } finally {
+    globalThis.fetch = real;
+    if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevKey;
+  }
+});
+
 // ----------------------------------------------------------- the Brain
 
 test('brain: offline demo mode answers end to end', async () => {
@@ -253,6 +352,69 @@ test('brain: a failure in the second meeting is reported, not swallowed', async 
   await b.start({}, { mock: true });
   assert.equal(b._stopping, false, 'stop() left the error-hiding flag raised');
   await b.stop();
+});
+
+test('brain: Google Gemini as the main brain answers, asks, clarifies, and summarises', async () => {
+  const real = globalThis.fetch;
+  try {
+    let replyText = 'Our pilot starts at 1,200.';
+    globalThis.fetch = async () => sseResponse([
+      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: replyText }] } }] })}\n\n`,
+    ]);
+    const b = new Brain();
+    const ok = await b.start({ company: 'Acme' }, { provider: 'gemini', geminiKey: 'AIza-test' });
+    assert.equal(ok, true);
+
+    const id = b.answer('What does a pilot cost?', [{ role: 'them', text: 'Hi' }]);
+    const r = await settle(b, id);
+    assert.equal(r.kind, 'done');
+    assert.equal(r.event.text, 'Our pilot starts at 1,200.');
+
+    const askId = b.ask('How should I reply?', []);
+    assert.equal((await settle(b, askId)).kind, 'done');
+    await b.stop();
+
+    replyText = '["What is your timeline?"]';
+    const clar = await clarifyBrief({ company: 'Acme' }, { provider: 'gemini', geminiKey: 'AIza-test' });
+    assert.equal(clar.ok, true);
+    assert.deepEqual(clar.questions, ['What is your timeline?']);
+
+    replyText = '{"summary":"Good call.","keyPoints":[],"decisions":[],"actionItems":[],"questionsRaised":[],"followUp":"Thanks!"}';
+    const sum = await summariseTranscript([{ role: 'them', text: 'Price?' }], { title: 'Intro' }, { provider: 'gemini', geminiKey: 'AIza-test' });
+    assert.equal(sum.ok, true);
+    assert.equal(sum.summary.summary, 'Good call.');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('brain: if Claude fails mid-meeting a Gemini backup answers instead', async () => {
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => sseResponse([
+      'data: {"candidates":[{"content":{"parts":[{"text":"Backup Gemini answer."}]}}]}\n\n',
+    ]);
+    const b = new Brain();
+    b.settings = { fallbackToOpenAI: true };
+    b.provider = 'claude';
+    b.backup = new GeminiEngine({ geminiKey: 'AIza-test' });
+    b.backup.setSystem('SYSTEM');
+    const req = { id: 9, kind: 'answer', text: '', startedAt: Date.now(), userText: 'THEY JUST SAID: price?' };
+    b._inflight.push(req);
+    b.session = (async function* () {
+      yield { type: 'result', is_error: true, result: 'Claude usage limit reached' };
+    })();
+    const status = [];
+    b.on('status', (s) => status.push(s));
+    const done = settle(b, 9);
+    await b._pump();
+    const r = await done;
+    assert.equal(r.kind, 'done');
+    assert.equal(r.event.text, 'Backup Gemini answer.');
+    assert.ok(status.some((s) => s.fallback === 'gemini'));
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 // ----------------------------------------------------------- Word export
@@ -336,6 +498,16 @@ test('ai: only ChatGPT installed means the app offers ChatGPT', () => {
   } finally {
     delete process.env.FAKE_CODEX_STATE;
   }
+});
+
+test('ai: Gemini respects explicit provider choice and key readiness', () => {
+  const ai = require('../src/main/ai');
+  const d1 = ai.detect({ provider: 'gemini', geminiKey: '', claudePath: '/nope/claude', codexPath: fakeCodex() });
+  assert.equal(d1.use, 'gemini');
+  assert.equal(d1.ready, false);
+  const d2 = ai.detect({ provider: 'gemini', geminiKey: 'AIza-test', claudePath: '/nope/claude', codexPath: '/nope/codex' });
+  assert.equal(d2.use, 'gemini');
+  assert.equal(d2.ready, true);
 });
 
 test("codex: the installer's own Node and Codex come first on the CLI's PATH", () => {

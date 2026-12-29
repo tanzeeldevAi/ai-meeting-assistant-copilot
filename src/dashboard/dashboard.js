@@ -307,6 +307,8 @@ async function loadSettings() {
   $('sProvider').value = s.brain.provider || 'claude';
   $('sOpenaiModel').value = s.brain.openaiModel || 'gpt-4o-mini';
   $('sOpenaiKey').value = s.brain.openaiKey || '';
+  $('sGeminiModel').value = s.brain.geminiModel || 'gemini-2.5-flash';
+  $('sGeminiKey').value = s.brain.geminiKey || '';
   $('sFallback').checked = s.brain.fallbackToOpenAI !== false;
   $('sAuto').checked = s.brain.autoAnswer;
   $('sSuggest').checked = s.brain.suggestions;
@@ -329,6 +331,8 @@ $('saveSettings').onclick = async () => {
       provider: $('sProvider').value,
       openaiModel: $('sOpenaiModel').value,
       openaiKey: $('sOpenaiKey').value.trim(),
+      geminiModel: $('sGeminiModel').value,
+      geminiKey: $('sGeminiKey').value.trim(),
       fallbackToOpenAI: $('sFallback').checked,
     },
     audio: {
@@ -343,6 +347,7 @@ $('saveSettings').onclick = async () => {
     },
   });
   flash($('setMsg'));
+  refreshAI();
 };
 
 // ---------------- audio devices ----------------
@@ -538,7 +543,7 @@ api.on('note', () => current && renderNotes(current.notes || []));
 
 // ---------------- AI connection ----------------
 
-const AI_NAMES = { claude: 'Claude', codex: 'ChatGPT', openai: 'OpenAI API' };
+const AI_NAMES = { claude: 'Claude', codex: 'ChatGPT', openai: 'OpenAI API', gemini: 'Google Gemini' };
 let aiWatch = null;
 
 /** Show the connect card until an AI is signed in, and name the one in use. */
@@ -547,6 +552,15 @@ async function refreshAI() {
   try { d = await api.aiStatus(); } catch { return null; }
   $('connect').classList.toggle('hidden', d.ready);
   $('aiUsing').innerHTML = d.ready ? `AI: <b>${AI_NAMES[d.use] || d.use}</b>` : 'AI: not connected';
+  if (!d.ready) {
+    if (d.use === 'gemini') {
+      $('connectMsg').textContent = 'Google Gemini is selected - paste your Gemini API key in Settings, or sign in with Claude or ChatGPT here.';
+    } else if (d.use === 'openai') {
+      $('connectMsg').textContent = 'OpenAI API is selected - paste your OpenAI API key in Settings, or sign in with Claude or ChatGPT here.';
+    } else {
+      $('connectMsg').textContent = 'Sign in once with the subscription you already have. Your browser opens, and this page carries on by itself.';
+    }
+  }
   // Name the buttons after what is actually on this computer.
   $('signClaude').textContent = d.claude.installed ? 'Sign in with Claude' : 'Claude not installed';
   $('signClaude').disabled = !d.claude.installed;
