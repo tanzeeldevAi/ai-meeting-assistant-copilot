@@ -2,13 +2,15 @@
   "name": "ai-meeting-assistant-copilot",
   "version": "1.0.0",
   "private": true,
-  "description": "Open-source AI meeting assistant: an invisible overlay that listens to Zoom, Google Meet or Teams and writes what to say back, on your Claude or ChatGPT subscription.",
+  "description": "Open-source AI meeting assistant: an invisible overlay that listens to Zoom, Google Meet or Teams and writes what to say back, using your Claude or ChatGPT subscription or a Google Gemini / OpenAI API key.",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
     "test": "node --test test/app.test.js",
-    "check": "node tools/check-claude.js"
+    "check": "node tools/check-claude.js",
+    "check:chatgpt": "node tools/check-chatgpt.js",
+    "check:gemini": "node tools/check-gemini.js"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.1.13",

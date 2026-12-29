@@ -2,13 +2,14 @@
 
 # AI Meeting Assistant Copilot
 
-**An open-source AI meeting assistant for Zoom, Google Meet and Teams. It listens to the call and writes what to say back on a private overlay that screen sharing does not show. Runs on the Claude or ChatGPT subscription you already have.**
+**An open-source AI meeting assistant for Zoom, Google Meet and Teams. It listens to the call and writes what to say back on a private overlay that screen sharing does not show. Runs on your Claude or ChatGPT subscription, or a Google Gemini / OpenAI API key.**
 
 [![Tests](https://github.com/tanzeeldevAi/ai-meeting-assistant-copilot/actions/workflows/tests.yml/badge.svg)](https://github.com/tanzeeldevAi/ai-meeting-assistant-copilot/actions/workflows/tests.yml)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)](#install-in-one-command)
 [![macOS](https://img.shields.io/badge/macOS-11%2B-000000?logo=apple&logoColor=white)](#install-in-one-command)
 [![Claude](https://img.shields.io/badge/Claude-subscription-D97757)](#which-ai-writes-the-answers)
 [![ChatGPT](https://img.shields.io/badge/ChatGPT-subscription-10A37F?logo=openai&logoColor=white)](#which-ai-writes-the-answers)
+[![Gemini](https://img.shields.io/badge/Google%20Gemini-API-4285F4?logo=googlegemini&logoColor=white)](#which-ai-writes-the-answers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Developed by Tanzeel](https://img.shields.io/badge/Developed%20by-Tanzeel-6C3EF5)](https://github.com/tanzeeldevAi)
 
@@ -45,7 +46,7 @@ such as Cluely, built for client calls, sales calls and consultations.
 
 <table>
   <tr><td><b>Cost</b></td><td>Free and open source (MIT)</td></tr>
-  <tr><td><b>AI</b></td><td>Your Claude or ChatGPT subscription. No API key needed</td></tr>
+  <tr><td><b>AI</b></td><td>Your Claude or ChatGPT subscription (no key needed), or a Google Gemini / OpenAI API key</td></tr>
   <tr><td><b>Call apps</b></td><td>Zoom, Google Meet, Microsoft Teams, Webex, any app that plays sound</td></tr>
   <tr><td><b>Computers</b></td><td>Windows 10 and 11, macOS 11 or newer</td></tr>
   <tr><td><b>Speed</b></td><td>About 2 to 5 seconds from their last word to the answer on screen, with Claude</td></tr>
@@ -135,20 +136,36 @@ such as Cluely, built for client calls, sales calls and consultations.
 Pick whichever you already have. You can change it any time under
 **Dashboard → Settings → Main brain**.
 
-| | Claude | ChatGPT | OpenAI API |
-|---|---|---|---|
-| What you need | Claude Pro or Max | ChatGPT Plus, Pro or Business | An API key from platform.openai.com |
-| Extra cost | None | None | Pay per use |
-| How it connects | The Claude Code CLI, signed in | The Codex CLI, signed in with ChatGPT | The key, pasted into Settings |
-| First words on screen | About 1 to 2 s after the question | About 7 to 9 s (the reply arrives whole) | About 1 to 2 s |
-| Best for | Live answers | Prep and summaries; works live, but slower | A backup, or if you prefer the API |
+| | Claude | ChatGPT | OpenAI API | Google Gemini |
+|---|---|---|---|---|---|
+| What you need | Claude Pro or Max | ChatGPT Plus, Pro or Business | An API key from platform.openai.com | An API key from aistudio.google.com |
+| Extra cost | None | None | Pay per use | Free tier available, or pay per use |
+| How it connects | The Claude Code CLI, signed in | The Codex CLI, signed in with ChatGPT | The key, pasted into Settings | The key, pasted into Settings |
+| First words on screen | About 1 to 2 s after the question | About 7 to 9 s (the reply arrives whole) | About 1 to 2 s | Streaming (typically < 1 to 2 s) |
+| Best for | Live answers | Prep and summaries; works live, but slower | A backup, or if you prefer the API | Fast live answers, free-tier option, or backup |
 
 Times are measured from the moment the question is sent, on a real account.
 Speech to text adds its own time on top, see [Speed](#speed).
 
 If Claude fails in the middle of a meeting (a usage limit, an expired login), the app
-switches to a backup on its own and keeps answering: the OpenAI key if you set one,
-otherwise ChatGPT if the Codex CLI is signed in.
+switches to a backup on its own and keeps answering: the OpenAI or Gemini key if you
+set one, otherwise ChatGPT if the Codex CLI is signed in.
+
+<details>
+<summary><b>Using Google Gemini (free tier or pay-as-you-go)</b></summary>
+
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Open **Dashboard → Settings → Brain & speech**.
+3. Set **Main brain** to **Google Gemini**.
+4. Pick your **Gemini model** (`gemini-2.5-flash` is recommended for live speed;
+   thinking is turned off on Flash during live answers for lower latency and enabled
+   automatically for pre-call questions and post-call summaries).
+5. Paste the key into **Gemini API key** (or set `GEMINI_API_KEY` in your
+   environment) and press **Save settings**.
+6. Optional check from the project folder: `node tools/check-gemini.js` (or
+   `npm run check:gemini`).
+
+</details>
 
 ---
 
@@ -372,8 +389,8 @@ measurement is in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
   `data/` folder, which is never uploaded.
 - Speech to text runs on your computer unless you choose the cloud option.
 - The only thing that leaves your computer is what the AI needs to write an answer:
-  the brief and the recent conversation, sent to Claude or ChatGPT under your own
-  account.
+  the brief and the recent conversation, sent to Claude, ChatGPT, OpenAI, or Gemini
+  under your own account or API key.
 - The phone view is a private link with a secret code in it, and only works on your own Wi-Fi.
 
 **Use it responsibly.** In many places you must tell people before you transcribe a
@@ -496,5 +513,5 @@ MIT. See [LICENSE](LICENSE).
 <div align="center">
 <sub>Made by <a href="https://github.com/tanzeeldevAi">Tanzeel</a> · If it helps you on a call, a ⭐ helps others find it.</sub>
 <br><br>
-<sub>AI meeting assistant · meeting copilot · real-time meeting assistant · AI note taker · Zoom AI assistant · Google Meet AI assistant · Microsoft Teams · live transcription · Whisper speech to text · Claude · ChatGPT · Codex CLI · open-source Cluely alternative · Electron desktop app for Windows and macOS</sub>
+<sub>AI meeting assistant · meeting copilot · real-time meeting assistant · AI note taker · Zoom AI assistant · Google Meet AI assistant · Microsoft Teams · live transcription · Whisper speech to text · Claude · ChatGPT · Google Gemini · Codex CLI · open-source Cluely alternative · Electron desktop app for Windows and macOS</sub>
 </div>

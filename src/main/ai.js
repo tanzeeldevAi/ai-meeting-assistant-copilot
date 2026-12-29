@@ -93,14 +93,16 @@ function detect(settings = {}) {
   const chosen = (settings.provider || 'claude').toLowerCase();
   let use = chosen;
   // Follow the sign-in: if the chosen one is not signed in but the other is,
-  // use the other. An API key choice ('openai') is the user's explicit call
-  // and is left alone.
+  // use the other. API key choices ('openai', 'gemini') are the user's
+  // explicit call and are left alone.
   if (chosen === 'claude' && claude.signedIn === false && chatgpt.signedIn) use = 'codex';
   // Only ChatGPT's tool is on this computer (installed with MC_AI=chatgpt):
   // that is the one to offer, even before it is signed in.
   if (chosen === 'claude' && !claude.installed && chatgpt.installed) use = 'codex';
   if (chosen === 'codex' && !chatgpt.signedIn && claude.signedIn) use = 'claude';
-  const ready = chosen === 'openai' ? !!settings.openaiKey
+  const geminiKey = (settings.geminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  const ready = chosen === 'openai' ? !!(settings.openaiKey && String(settings.openaiKey).trim())
+    : chosen === 'gemini' ? !!geminiKey
     : use === 'codex' ? !!chatgpt.signedIn : claude.signedIn !== false;
   return { claude, chatgpt, use, ready };
 }

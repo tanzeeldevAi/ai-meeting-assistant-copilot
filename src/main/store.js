@@ -57,9 +57,11 @@ const DEFAULT_SETTINGS = {
     suggestions: true,
     mock: false,
     apiKey: '',              // Anthropic key: only if the CLI cannot use the subscription
-    provider: 'claude',      // 'claude' | 'codex' (ChatGPT subscription) | 'openai' (API key)
+    provider: 'claude',      // 'claude' | 'codex' (ChatGPT subscription) | 'openai' | 'gemini'
     openaiKey: '',           // OpenAI API key, only for provider 'openai'
     openaiModel: 'gpt-4o-mini',
+    geminiKey: '',           // Gemini API key, only for provider 'gemini'
+    geminiModel: 'gemini-2.5-flash',
     codexPath: '',           // optional: full path to the codex binary if it is not found
     codexModel: '',          // empty = the default model for a ChatGPT sign-in
     codexEffort: 'low',      // the fastest effort the ChatGPT sign-in accepts

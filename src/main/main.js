@@ -659,7 +659,7 @@ function registerIpc() {
   ipcMain.handle('ai:status', () => ai.detect(store.getSettings().brain));
   ipcMain.handle('ai:signin', (_e, which) => ai.signIn(which, store.getSettings().brain));
   ipcMain.handle('ai:use', (_e, provider) => {
-    if (!['claude', 'codex', 'openai'].includes(provider)) return { ok: false };
+    if (!['claude', 'codex', 'openai', 'gemini'].includes(provider)) return { ok: false };
     store.saveSettings({ brain: { provider } });
     return { ok: true };
   });
@@ -903,6 +903,10 @@ async function runDoctor() {
     out.claude = store.getSettings().brain.openaiKey
       ? { ok: true, detail: 'OpenAI API key is set. It is checked when a meeting starts.' }
       : { ok: false, detail: 'OpenAI API is the brain, but no API key is set. Add it under Brain & speech.' };
+  } else if (provider === 'gemini') {
+    out.claude = store.getSettings().brain.geminiKey
+      ? { ok: true, detail: 'Gemini API key is set. It is checked when a meeting starts.' }
+      : { ok: false, detail: 'Google Gemini is the brain, but no API key is set. Add it under Brain & speech.' };
   } else {
     out.claude = brain?.authError
       ? { ok: false, detail: 'Claude is not signed in for this app. Open a terminal, run  claude , type  /login  inside it and finish in the browser, then restart Meeting Copilot.' }
